@@ -1,59 +1,224 @@
-(()=>{
-// لكل 100 جم بعد الطبخ: [الاسم, kcal, بروتين جم, فوسفور مجم, ماء جم] — قيم تقريبية
-const FOOD=[
- ['البروتين',[['ورك فراخ بدون جلد',179,24.8,230,66],['بياض بيض',52,10.9,15,88],['لحم بقري قليل الدهن',217,26,200,61],['صدر رومي',147,30,230,68],['أرنب',206,30,240,59],['بط بدون جلد',201,23.5,203,64]]],
- ['النشويات',[['رز أبيض',130,2.7,43,68],['بطاطس مسلوقة',87,1.9,44,77],['رز بني',123,2.7,103,70],['شعير',123,2.3,54,69]]],
- ['الخضار',[['كوسة',15,1.1,37,95],['فاصوليا خضرا',35,1.9,29,89],['جزر',35,0.8,30,90],['قرع',20,0.7,30,94]]],
- ['الدهون',[['دهن فراخ',900,0,0,0],['زيت دوار الشمس',884,0,0,0]]]
-];
-document.head.insertAdjacentHTML('beforeend',`<style>
-html{scroll-behavior:smooth}
-input,select,button{min-height:46px;border-radius:12px;transition:.2s}
-input[type=checkbox]{min-height:0}
-button:active{transform:scale(.97)}
-.tag{border:1px solid var(--line);border-radius:16px;box-shadow:0 4px 14px #0001}
-@media print{:root{--bg:#fff;--card:#fff;--ink:#000;--mute:#333;--pri:#0f5c63}button{display:none}.tag{box-shadow:none;break-inside:avoid}}
-</style>`);
-$('guide').insertAdjacentHTML('afterend',`<h2>اختار مكونات الأكل البيتي</h2><div class="g">${FOOD.map(([n,l],i)=>`<label>${n}<select id="i${i}">${l.map((x,j)=>`<option value="${j}">${x[0]}</option>`).join('')}</select></label>`).join('')}</div><div id="mix" aria-live="polite"></div>`);
-document.querySelector('main').insertAdjacentHTML('beforeend','<button id="prt" style="margin-top:16px">🖨️ طباعة النتيجة / حفظ PDF</button>');
-$('prt').onclick=()=>window.AndroidPrint?AndroidPrint.print():window.print();
+/* إضافة القائمة الجانبية والواجهة */
+const style = document.createElement('style');
+style.textContent = `
+    .menu-btn {
+        background: transparent;
+        border: 1px solid var(--line);
+        color: var(--pri);
+        font-size: 1.2rem;
+        cursor: pointer;
+        padding: 6px 12px;
+        border-radius: 8px;
+        margin-bottom: 10px;
+    }
+    .sidebar {
+        position: fixed;
+        top: 0;
+        right: -300px;
+        width: 300px;
+        height: 100%;
+        background: var(--card);
+        border-left: 1px solid var(--line);
+        box-shadow: -5px 0 15px rgba(0,0,0,0.1);
+        transition: right 0.3s ease;
+        z-index: 1000;
+        padding: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 15px;
+    }
+    .sidebar.open {
+        right: 0;
+    }
+    .sidebar-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0,0,0,0.5);
+        display: none;
+        z-index: 900;
+    }
+    .sidebar-overlay.active {
+        display: block;
+    }
+    .profile-card {
+        background: var(--bg);
+        padding: 10px;
+        border-radius: 8px;
+        margin-top: 10px;
+    }
+`;
+document.head.appendChild(style);
 
-function water(p,ml,label){
-  const lo=p.ideal*(p.cat?45:50),hi=p.ideal*60,r=Math.round;
-  return row('احتياج الماء الكلي يومياً',`${r(lo)} إلى ${r(hi)} مل`)
-   +row(label,`${r(ml)} مل`)
-   +row('المطلوب شربه تقريباً',`${r(Math.max(0,lo-ml))} إلى ${r(Math.max(0,hi-ml))} مل`);
+const $ = id => document.getElementById(id);
+
+// إنشاء زر القائمة والقائمة الجانبية
+const menuBtn = document.createElement('button');
+menuBtn.className = 'menu-btn';
+menuBtn.innerHTML = '☰ القائمة والإعدادات';
+document.querySelector('main').prepend(menuBtn);
+
+const overlay = document.createElement('div');
+overlay.className = 'sidebar-overlay';
+document.body.appendChild(overlay);
+
+const sidebar = document.createElement('div');
+sidebar.className = 'sidebar';
+sidebar.innerHTML = `
+    <h3>الإعدادات والحفظ</h3>
+    <label>الوضع
+        <select id="theme_toggle">
+            <option value="system">تلقائي حسب الجهاز</option>
+            <option value="light">وضع نهاري (Light)</option>
+            <option value="dark">وضع ليلي (Dark)</option>
+        </select>
+    </label>
+    <div class="profile-card">
+        <h4>حفظ حالة القطة/الكلب</h4>
+        <input type="text" id="pet_name" placeholder="اسم الحيوان (مثال: بسبس)" style="margin-bottom:8px;">
+        <button id="save_pet_btn">حفظ النظام الحالي</button>
+    </div>
+    <label>تحميل ملف محفوظ
+        <select id="load_pet_select">
+            <option value="">اختر حالة للحميل...</option>
+        </select>
+    </label>
+    <label>مدة النظام (أيام)
+        <input type="number" id="plan_days" value="7" min="1" max="90">
+    </label>
+    <button id="clear_data_btn" style="color: var(--bad);">مسح البيانات المحفوظة</button>
+`;
+document.body.appendChild(sidebar);
+
+menuBtn.onclick = () => {
+    sidebar.classList.add('open');
+    overlay.classList.add('active');
+};
+
+overlay.onclick = () => {
+    sidebar.classList.remove('open');
+    overlay.classList.remove('active');
+};
+
+// التحكم في الوضع الليلي/النهاري
+$('theme_toggle').onchange = (e) => {
+    const val = e.target.value;
+    if (val === 'light') {
+        document.documentElement.setAttribute('data-theme', 'light');
+        localStorage.setItem('theme', 'light');
+    } else if (val === 'dark') {
+        document.documentElement.setAttribute('data-theme', 'dark');
+        localStorage.setItem('theme', 'dark');
+    } else {
+        document.documentElement.removeAttribute('data-theme');
+        localStorage.removeItem('theme');
+    }
+};
+
+// تطبيق الوضع المحفوظ سابقاً
+const savedTheme = localStorage.getItem('theme');
+if (savedTheme) {
+    document.documentElement.setAttribute('data-theme', savedTheme);
+    $('theme_toggle').value = savedTheme;
 }
-function mix(){
-  const p=plan();
-  $('i1').options[2].disabled=!!(p&&p.ox);
-  if(p&&p.ox&&$('i1').value==='2')$('i1').value='0';
-  if(!p){$('mix').innerHTML='';return}
-  let html='';
-  if(p.c==='healthy')html='<div class="note-box">حساب الأكل البيتي متاح للحالات المرضية فقط. للسليم استخدم أكل متكامل جاهز.</div>';
-  else{
-    const key=(p.cat&&p.c==='ckd_diabetes'&&(p.st>=3||p.pr))?'ckd':p.c;
-    const ratio=HOME[p.sp][key];
-    const pick=FOOD.map(([,l],i)=>l[$('i'+i).value]);
-    const per=n=>pick.reduce((s,x,i)=>s+x[n]*ratio[i]/100,0);
-    const total=p.kcal/per(1)*100;
-    const g=i=>total*ratio[i]/100;
-    const prot=per(2)*total/100, ph=per(3)*total/100/1000;
-    const check=(v,[lo,hi])=>{const x=v*1000/p.kcal;return lo!=null&&x<lo?' <span class="urgent">أقل من المطلوب</span>':hi!=null&&x>hi?' <span class="urgent">أعلى من المطلوب</span>':' ✓'};
-    html=pick.map((x,i)=>ratio[i]?row(x[0],`${Math.round(g(i))} جم`):'').join('')
-      +row('إجمالي الأكل يومياً',`${Math.round(total)} جم`)
-      +row('البروتين',`${f(prot)} جم${check(prot,p.protein)}`)
-      +row('الفوسفور',`${f(ph)} جم${check(ph,p.phos)}`)
-      +water(p,per(4)*total/100,'ماء داخل الأكل البيتي')
-      +'<div class="warn-box">الأوزان بعد الطبخ وتقديرية. الوصفة ناقصة كالسيوم وفيتامينات ومعادن (وتورين للقطط)، فلازم يراجعها طبيب بيطري. لو ظهر "أقل" أو "أعلى" متعتمدش عليها.</div>';
-    if(p.alg)html+='<div class="note-box">في الحساسية: اختار بروتين الحيوان ما أكلوش قبل كده.</div>';
-  }
-  const k=num('fk'),m=num('fm');
-  if(k>0&&m!=null&&m>=0&&m<100)html+='<h3>لو هتأكله من العلبة بدل البيتي</h3>'+water(p,p.kcal*100/k*m/100,'ماء داخل العلبة');
-  html+='<div class="note-box">سيب ماء نظيف متاح دايماً ومتمنعوش. العطش الزيادة أو قلة الشرب محتاجين طبيب.</div>';
-  $('mix').innerHTML=`<div class="tag">${html}</div>`;
+
+// حفظ الحالات (Profiles) في LocalStorage
+function getSavedPets() {
+    try {
+        return JSON.parse(localStorage.getItem('saved_pets') || '{}');
+    } catch {
+        return {};
+    }
 }
-document.addEventListener('input',mix);
-$('ex').addEventListener('click',mix);
-mix();
-})();
+
+function updatePetSelect() {
+    const pets = getSavedPets();
+    const select = $('load_pet_select');
+    select.innerHTML = '<option value="">اختر حالة للتحميل...</option>';
+    Object.keys(pets).forEach(name => {
+        const option = document.createElement('option');
+        option.value = name;
+        option.text = name;
+        select.appendChild(option);
+    });
+}
+updatePetSelect();
+
+$('save_pet_btn').onclick = () => {
+    const name = $('pet_name').value.trim();
+    if (!name) {
+        alert('يرجى كتابة اسم الحيوان أولاً.');
+        return;
+    }
+    const currentData = {
+        sp: $('sp').value,
+        w: $('w').value,
+        bcs: $('bcs').value,
+        c: $('c').value,
+        st: $('st').value,
+        ph: $('ph').value,
+        pr: $('pr').checked,
+        neu: $('neu').value,
+        fk: $('fk').value,
+        fm: $('fm').value,
+        fp: $('fp').value,
+        fph: $('fph').value,
+        fc: $('fc').value,
+        days: $('plan_days').value
+    };
+    
+    const pets = getSavedPets();
+    pets[name] = currentData;
+    localStorage.setItem('saved_pets', JSON.stringify(pets));
+    alert('تم حفظ نظام ' + name + ' بنجاح!');
+    updatePetSelect();
+};
+
+$('load_pet_select').onchange = (e) => {
+    const name = e.target.value;
+    if (!name) return;
+    const pets = getSavedPets();
+    const data = pets[name];
+    if (!data) return;
+
+    Object.entries(data).forEach(([id, val]) => {
+        const el = $(id);
+        if (!el) return;
+        if (id === 'pr') el.checked = val;
+        else el.value = val;
+    });
+    
+    // إخفاء/إظهار حقول الكلى
+    if (data.c && data.c.includes('ckd')) {
+        document.querySelectorAll('.k').forEach(el => el.hidden = false);
+    } else {
+        document.querySelectorAll('.k').forEach(el => el.hidden = true);
+    }
+    
+    if (typeof update === 'function') update();
+};
+
+$('clear_data_btn').onclick = () => {
+    if (confirm('هل أنت متأكد من مسح جميع الحالات المحفوظة؟')) {
+        localStorage.removeItem('saved_pets');
+        updatePetSelect();
+        alert('تم المسح.');
+    }
+};
+
+// تعديل دالة update القديمة لتأخذ عدد الأيام في الاعتبار
+const originalUpdate = typeof update === 'function' ? update : () => {};
+update = function() {
+    originalUpdate();
+    const days = parseInt($('plan_days').value) || 1;
+    const kcalEl = document.querySelector('.big');
+    if (kcalEl && !kcalEl.dataset.multiplied) {
+        const dailyKcal = parseInt(kcalEl.textContent);
+        if (!isNaN(dailyKcal)) {
+            kcalEl.innerHTML = `${dailyKcal * days} <small>kcal لإجمالي ${days} أيام (${dailyKcal} يومياً)</small>`;
+            kcalEl.dataset.multiplied = "true";
+        }
+    }
+};
