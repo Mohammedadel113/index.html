@@ -1,4 +1,3 @@
-// إضافة القائمة الجانبية والمعادلات العلمية بمجرد تحميل الصفحة
 document.addEventListener('DOMContentLoaded', () => {
     const style = document.createElement('style');
     style.textContent = `
@@ -13,12 +12,18 @@ document.addEventListener('DOMContentLoaded', () => {
             margin-bottom: 12px;
             font-family: inherit;
             display: inline-block;
+            float: right;
+        }
+        .clearfix::after {
+            content: "";
+            clear: both;
+            display: table;
         }
         .sidebar {
             position: fixed;
             top: 0;
-            right: -320px;
-            width: 320px;
+            right: -325px;
+            width: 325px;
             height: 100%;
             background: var(--card);
             border-left: 1px solid var(--line);
@@ -52,6 +57,7 @@ document.addEventListener('DOMContentLoaded', () => {
             padding: 12px;
             border-radius: 8px;
             border: 1px solid var(--line);
+            margin-top: 8px;
         }
         .warning-box {
             background: rgba(255, 152, 0, 0.1);
@@ -62,6 +68,16 @@ document.addEventListener('DOMContentLoaded', () => {
             font-size: 0.9rem;
             display: none;
         }
+        .print-btn {
+            background: var(--pri);
+            color: #fff;
+            border: none;
+            padding: 10px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-family: inherit;
+            margin-top: auto;
+        }
     `;
     document.head.appendChild(style);
 
@@ -70,10 +86,15 @@ document.addEventListener('DOMContentLoaded', () => {
     const mainEl = document.querySelector('main');
     if (!mainEl) return;
 
+    const containerDiv = document.createElement('div');
+    containerDiv.className = 'clearfix';
+
     const menuBtn = document.createElement('button');
     menuBtn.className = 'menu-btn';
     menuBtn.innerHTML = '☰ القائمة والإعدادات';
-    mainEl.prepend(menuBtn);
+    
+    containerDiv.appendChild(menuBtn);
+    mainEl.prepend(containerDiv);
 
     const overlay = document.createElement('div');
     overlay.className = 'sidebar-overlay';
@@ -90,33 +111,53 @@ document.addEventListener('DOMContentLoaded', () => {
                 <option value="dark">وضع ليلي (Dark)</option>
             </select>
         </label>
+        
         <div class="profile-card">
-            <h4>حفظ حالة الحيوان</h4>
+            <h4>حفظ النظام الحالي</h4>
             <input type="text" id="pet_name" placeholder="اسم الحيوان (مثال: بسبس)" style="margin-bottom:8px; width:90%;">
             <button id="save_pet_btn">حفظ النظام الحالي</button>
         </div>
-        <label>تحميل ملف محفوظ
+
+        <label>تحميل الحالات المحفوظة
             <select id="load_pet_select">
                 <option value="">اختر حالة للتحميل...</option>
             </select>
         </label>
+
         <label>مدة النظام (أيام)
             <input type="number" id="plan_days" value="7" min="1" max="90">
         </label>
+
         <div id="disease_warning" class="warning-box"></div>
-        <button id="clear_data_btn" style="color: var(--bad); background:none; border:none; cursor:pointer; text-align:right;">مسح البيانات المحفوظة</button>
+        
+        <button id="print_plan_btn" class="print-btn">طباعة الخطة / حفظ PDF</button>
+
+        <button id="clear_data_btn" style="color: var(--bad); background:none; border:none; cursor:pointer; text-align:right; margin-top:20px;">مسح البيانات المحفوظة</button>
     `;
     document.body.appendChild(sidebar);
+
+    function closeSidebar() {
+        sidebar.classList.remove('open');
+        overlay.classList.remove('active');
+        if (history.state && history.state.sidebarOpen) {
+            history.back();
+        }
+    }
 
     menuBtn.onclick = () => {
         sidebar.classList.add('open');
         overlay.classList.add('active');
+        history.pushState({ sidebarOpen: true }, '');
     };
 
-    overlay.onclick = () => {
-        sidebar.classList.remove('open');
-        overlay.classList.remove('active');
-    };
+    overlay.onclick = closeSidebar;
+
+    window.addEventListener('popstate', (e) => {
+        if (sidebar.classList.contains('open')) {
+            sidebar.classList.remove('open');
+            overlay.classList.remove('active');
+        }
+    });
 
     $('theme_toggle').onchange = (e) => {
         const val = e.target.value;
@@ -183,6 +224,9 @@ document.addEventListener('DOMContentLoaded', () => {
         };
         
         const pets = getSavedPets();
+        if (pets[name]) {
+            if (!confirm('الاسم موجود بالفعل. هل تريد استبدال البيانات؟')) return;
+        }
         pets[name] = currentData;
         localStorage.setItem('saved_pets', JSON.stringify(pets));
         alert('تم حفظ نظام ' + name + ' بنجاح!');
@@ -217,6 +261,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         if (typeof update === 'function') update();
+        closeSidebar();
     };
 
     $('clear_data_btn').onclick = () => {
@@ -227,17 +272,21 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
+    $('print_plan_btn').onclick = () => {
+        window.print();
+    };
+
     const originalUpdate = typeof update === 'function' ? update : () => {};
     update = function() {
         originalUpdate();
 
         const days = parseInt($('plan_days').value) || 1;
         const kcalEl = document.querySelector('.big');
-        if (kcalEl && !kcalEl.dataset.multiplied) {
-            const dailyKcal = parseInt(kcalEl.textContent);
-            if (!isNaN(dailyKcal)) {
-                kcalEl.innerHTML = `${dailyKcal * days} <small>kcal لإجمالي ${days} أيام (${dailyKcal} يومياً)</small>`;
-                kcalEl.dataset.multiplied = "true";
+        if (kcalEl) {
+            const rawKcal = parseFloat(kcalEl.dataset.originalKcal) || parseFloat(kcalEl.textContent);
+            if (!isNaN(rawKcal)) {
+                if (!kcalEl.dataset.originalKcal) kcalEl.dataset.originalKcal = rawKcal;
+                kcalEl.innerHTML = `${Math.round(rawKcal * days)} <small>kcal لإجمالي ${days} أيام (${Math.round(rawKcal)} يومياً)</small>`;
             }
         }
 
