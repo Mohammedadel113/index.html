@@ -1,33 +1,30 @@
 document.addEventListener('DOMContentLoaded', () => {
     const style = document.createElement('style');
     style.textContent = `
+        .menu-wrapper {
+            display: flex;
+            justify-content: flex-end;
+            margin-bottom: 15px;
+        }
         .menu-btn {
             background: transparent;
             border: 1px solid var(--line);
             color: var(--pri);
             font-size: 1.2rem;
             cursor: pointer;
-            padding: 8px 14px;
-            border-radius: 8px;
-            margin-bottom: 12px;
+            padding: 10px 18px;
+            border-radius: 10px;
             font-family: inherit;
-            display: inline-block;
-            float: right;
-        }
-        .clearfix::after {
-            content: "";
-            clear: both;
-            display: table;
         }
         .sidebar {
             position: fixed;
             top: 0;
-            right: -325px;
-            width: 325px;
+            right: -320px;
+            width: 320px;
             height: 100%;
             background: var(--card);
             border-left: 1px solid var(--line);
-            box-shadow: -5px 0 15px rgba(0,0,0,0.15);
+            box-shadow: -5px 0 15px rgba(0,0,0,0.2);
             transition: right 0.3s ease;
             z-index: 1000;
             padding: 24px;
@@ -57,7 +54,6 @@ document.addEventListener('DOMContentLoaded', () => {
             padding: 12px;
             border-radius: 8px;
             border: 1px solid var(--line);
-            margin-top: 8px;
         }
         .warning-box {
             background: rgba(255, 152, 0, 0.1);
@@ -68,16 +64,6 @@ document.addEventListener('DOMContentLoaded', () => {
             font-size: 0.9rem;
             display: none;
         }
-        .print-btn {
-            background: var(--pri);
-            color: #fff;
-            border: none;
-            padding: 10px;
-            border-radius: 8px;
-            cursor: pointer;
-            font-family: inherit;
-            margin-top: auto;
-        }
     `;
     document.head.appendChild(style);
 
@@ -86,15 +72,15 @@ document.addEventListener('DOMContentLoaded', () => {
     const mainEl = document.querySelector('main');
     if (!mainEl) return;
 
-    const containerDiv = document.createElement('div');
-    containerDiv.className = 'clearfix';
+    const wrapper = document.createElement('div');
+    wrapper.className = 'menu-wrapper';
 
     const menuBtn = document.createElement('button');
     menuBtn.className = 'menu-btn';
     menuBtn.innerHTML = '☰ القائمة والإعدادات';
     
-    containerDiv.appendChild(menuBtn);
-    mainEl.prepend(containerDiv);
+    wrapper.appendChild(menuBtn);
+    mainEl.prepend(wrapper);
 
     const overlay = document.createElement('div');
     overlay.className = 'sidebar-overlay';
@@ -112,31 +98,34 @@ document.addEventListener('DOMContentLoaded', () => {
             </select>
         </label>
         
-        <div class="profile-card">
-            <h4>حفظ النظام الحالي</h4>
-            <input type="text" id="pet_name" placeholder="اسم الحيوان (مثال: بسبس)" style="margin-bottom:8px; width:90%;">
-            <button id="save_pet_btn">حفظ النظام الحالي</button>
-        </div>
-
         <label>تحميل الحالات المحفوظة
             <select id="load_pet_select">
                 <option value="">اختر حالة للتحميل...</option>
             </select>
         </label>
 
+        <div class="profile-card">
+            <h4>حفظ النظام الحالي</h4>
+            <input type="text" id="pet_name" placeholder="اسم الحيوان (مثال: بسبس)" style="margin-bottom:8px; width:90%;">
+            <button id="save_pet_btn">حفظ النظام الحالي</button>
+        </div>
+
         <label>مدة النظام (أيام)
             <input type="number" id="plan_days" value="7" min="1" max="90">
         </label>
 
         <div id="disease_warning" class="warning-box"></div>
-        
-        <button id="print_plan_btn" class="print-btn">طباعة الخطة / حفظ PDF</button>
-
-        <button id="clear_data_btn" style="color: var(--bad); background:none; border:none; cursor:pointer; text-align:right; margin-top:20px;">مسح البيانات المحفوظة</button>
+        <button id="clear_data_btn" style="color: var(--bad); background:none; border:none; cursor:pointer; text-align:right;">مسح البيانات المحفوظة</button>
     `;
     document.body.appendChild(sidebar);
 
-    function closeSidebar() {
+    function handleOpenSidebar() {
+        sidebar.classList.add('open');
+        overlay.classList.add('active');
+        history.pushState({ sidebarOpen: true }, '');
+    }
+
+    function handleCloseSidebar() {
         sidebar.classList.remove('open');
         overlay.classList.remove('active');
         if (history.state && history.state.sidebarOpen) {
@@ -144,15 +133,10 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    menuBtn.onclick = () => {
-        sidebar.classList.add('open');
-        overlay.classList.add('active');
-        history.pushState({ sidebarOpen: true }, '');
-    };
+    menuBtn.onclick = handleOpenSidebar;
+    overlay.onclick = handleCloseSidebar;
 
-    overlay.onclick = closeSidebar;
-
-    window.addEventListener('popstate', (e) => {
+    window.addEventListener('popstate', () => {
         if (sidebar.classList.contains('open')) {
             sidebar.classList.remove('open');
             overlay.classList.remove('active');
@@ -224,9 +208,6 @@ document.addEventListener('DOMContentLoaded', () => {
         };
         
         const pets = getSavedPets();
-        if (pets[name]) {
-            if (!confirm('الاسم موجود بالفعل. هل تريد استبدال البيانات؟')) return;
-        }
         pets[name] = currentData;
         localStorage.setItem('saved_pets', JSON.stringify(pets));
         alert('تم حفظ نظام ' + name + ' بنجاح!');
@@ -261,7 +242,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         if (typeof update === 'function') update();
-        closeSidebar();
+        handleCloseSidebar();
     };
 
     $('clear_data_btn').onclick = () => {
@@ -270,10 +251,6 @@ document.addEventListener('DOMContentLoaded', () => {
             updatePetSelect();
             alert('تم المسح.');
         }
-    };
-
-    $('print_plan_btn').onclick = () => {
-        window.print();
     };
 
     const originalUpdate = typeof update === 'function' ? update : () => {};
